@@ -763,10 +763,26 @@ class LunaHighScoreList : public Luna<HighScoreList> {
     return 1;
   }
 
+  static int GetNumTimesPlayed(T* p, lua_State* L) {
+    lua_pushnumber(L, p->GetNumTimesPlayed());
+    return 1;
+  }
+
+  static int GetLastPlayed(T* p, lua_State* L) {
+    if (p->GetNumTimesPlayed() == 0) {
+      lua_pushnil(L);
+      return 1;
+    }
+    lua_pushstring(L, p->GetLastPlayed().GetString().c_str());
+    return 1;
+  }
+
   LunaHighScoreList() {
     ADD_METHOD(GetHighScores);
     ADD_METHOD(GetHighestScoreOfName);
     ADD_METHOD(GetRankOfName);
+    ADD_METHOD(GetNumTimesPlayed);
+    ADD_METHOD(GetLastPlayed);
   }
 };
 
