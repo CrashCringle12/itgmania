@@ -143,6 +143,7 @@ AutoScreenMessage(SM_BackFromStopChange);
 AutoScreenMessage(SM_BackFromDelayChange);
 AutoScreenMessage(SM_BackFromTickcountChange);
 AutoScreenMessage(SM_BackFromComboChange);
+AutoScreenMessage(SM_BackFromTimeSignatureChange);
 AutoScreenMessage(SM_BackFromLabelChange);
 AutoScreenMessage(SM_BackFromWarpChange);
 AutoScreenMessage(SM_BackFromSpeedPercentChange);
@@ -1412,6 +1413,9 @@ static MenuDef g_TimingDataInformation(
         ScreenEdit::delay, "Edit delay", true, EditMode_Full, true, true, 0,
         nullptr),
     MenuRowDef(
+        ScreenEdit::time_signature, "Edit time signature", true, EditMode_Full,
+        true, true, 0, nullptr),
+    MenuRowDef(
         ScreenEdit::label, "Edit label", true, EditMode_Full, true, true, 0,
         nullptr),
     MenuRowDef(
@@ -1477,10 +1481,9 @@ static MenuDef g_TimingDataChangeInformation(
     MenuRowDef(
         ScreenEdit::timing_delay, "Delays", true, EditMode_Full, true, true, 0,
         nullptr),
-    // Time signatures disabled because they don't fully work. -Kyz
-    // MenuRowDef(ScreenEdit::timing_time_sig,
-    // 	"Time Signatures",
-    // 	true, EditMode_Full, true, true, 0, nullptr),
+    MenuRowDef(
+        ScreenEdit::timing_time_sig, "Time Signatures", true, EditMode_Full,
+        true, true, 0, nullptr),
     MenuRowDef(
         ScreenEdit::timing_warp, "Warps", true, EditMode_Full, true, true, 0,
         nullptr),
@@ -3052,9 +3055,6 @@ bool ScreenEdit::InputEdit(const InputEventPlus& input, EditButton edit_b) {
     return false;
   }
   const TimingData& s_timing = GetAppropriateTiming();
-  float player_beat = GetAppropriatePosition().song_beat_;
-  int beats_per_measure =
-      s_timing.GetTimeSignatureSegmentAtBeat(player_beat)->GetNum();
 
   switch (edit_b) {
     case EDIT_BUTTON_COLUMN_0:
@@ -3232,7 +3232,9 @@ bool ScreenEdit::InputEdit(const InputEventPlus& input, EditButton edit_b) {
           break;
         case EDIT_BUTTON_SCROLL_UP_TS:
         case EDIT_BUTTON_SCROLL_DOWN_TS:
-          beats_to_move = beats_per_measure;
+          beats_to_move =
+              NoteRowToBeat(s_timing.GetTimeSignatureSegmentAtRow(GetRow())
+                                ->GetNoteRowsPerMeasure());
           if (edit_b == EDIT_BUTTON_SCROLL_UP_TS) {
             beats_to_move *= -1;
           }
@@ -3254,22 +3256,30 @@ bool ScreenEdit::InputEdit(const InputEventPlus& input, EditButton edit_b) {
         beats_to_move *= -1;
       }
 
-      float destination_beat = GetBeat() + beats_to_move;
-      destination_beat = Quantize(
-          destination_beat, NoteTypeToBeat(snap_display_.GetNoteType()));
+      float destination_beat;
+      if (edit_b == EDIT_BUTTON_SCROLL_UP_TS ||
+          edit_b == EDIT_BUTTON_SCROLL_DOWN_TS) {
+        destination_beat = NoteRowToBeat(
+            beats_to_move < 0 ? s_timing.GetPreviousMeasureRow(GetRow())
+                              : s_timing.GetNextMeasureRow(GetRow()));
+      } else {
+        destination_beat = Quantize(
+            GetBeat() + beats_to_move,
+            NoteTypeToBeat(snap_display_.GetNoteType()));
+      }
 
       ScrollTo(destination_beat);
     }
       return true;
     case EDIT_BUTTON_SCROLL_NEXT_MEASURE: {
-      float destination_beat = GetBeat() + beats_per_measure;
-      destination_beat = ftruncf(destination_beat, (float)beats_per_measure);
+      float destination_beat =
+          NoteRowToBeat(s_timing.GetNextMeasureRow(GetRow()));
       ScrollTo(destination_beat);
       return true;
     }
     case EDIT_BUTTON_SCROLL_PREV_MEASURE: {
-      float destination_beat = QuantizeUp(GetBeat(), (float)beats_per_measure);
-      destination_beat -= (float)beats_per_measure;
+      float destination_beat =
+          NoteRowToBeat(s_timing.GetPreviousMeasureRow(GetRow()));
       ScrollTo(destination_beat);
       return true;
     }
@@ -4760,6 +4770,17 @@ void ScreenEdit::HandleScreenMessage(const ScreenMessage sm) {
 
     SetDirty(true);
   } else if (
+      sm == SM_BackFromTimeSignatureChange &&
+      !ScreenTextEntry::cancelled_last_) {
+    int numerator, denominator;
+    if (sscanf(
+            ScreenTextEntry::last_answer_.c_str(), " %d / %d", &numerator,
+            &denominator) == 2) {
+      GetAppropriateTimingForUpdate().AddSegment(
+          TimeSignatureSegment(GetRow(), numerator, denominator));
+      SetDirty(true);
+    }
+  } else if (
       sm == SM_BackFromComboChange && !ScreenTextEntry::cancelled_last_) {
     int combo, miss;
 
@@ -5589,6 +5610,9 @@ void ScreenEdit::DisplayTimingMenu() {
   g_TimingDataInformation.rows_[delay].SetOneUnthemedChoice(
       std::to_string(time.GetDelayAtRow(row)));
 
+  const auto* signature = time.GetTimeSignatureSegmentAtRow(row);
+  g_TimingDataInformation.rows_[time_signature].SetOneUnthemedChoice(
+      ssprintf("%d/%d", signature->GetNum(), signature->GetDen()));
   g_TimingDataInformation.rows_[label].SetOneUnthemedChoice(
       time.GetLabelAtRow(row).c_str());
   g_TimingDataInformation.rows_[tickcount].SetOneUnthemedChoice(
@@ -6870,6 +6894,24 @@ static LocalizedString ENTER_DELAY_VALUE(
     "ScreenEdit", "Enter a new Delay value.");
 static LocalizedString ENTER_TICKCOUNT_VALUE(
     "ScreenEdit", "Enter a new Tickcount value.");
+static LocalizedString ENTER_TIME_SIGNATURE_VALUE(
+    "ScreenEdit", "Enter a new Time Signature.");
+static bool TimeSignatureValidate(
+    const std::string& answer, std::string& error_out) {
+  int numerator, denominator;
+  char trailing;
+  if (sscanf(
+          answer.c_str(), " %d / %d %c", &numerator, &denominator, &trailing) ==
+          2 &&
+      numerator >= 1 && numerator <= 999 && denominator >= 1 &&
+      denominator <= 64 && (denominator & (denominator - 1)) == 0) {
+    return true;
+  }
+  error_out =
+      "Use numerator/denominator, with a numerator from 1 to 999 "
+      "and a denominator of 1, 2, 4, 8, 16, 32, or 64.";
+  return false;
+}
 static LocalizedString ENTER_COMBO_VALUE(
     "ScreenEdit", "Enter a new Combo value.");
 static LocalizedString ENTER_LABEL_VALUE(
@@ -6918,6 +6960,15 @@ void ScreenEdit::HandleTimingDataInformationChoice(
           ssprintf("%d", GetAppropriateTiming().GetTickcountAtBeat(GetBeat())),
           2);
       break;
+    case time_signature: {
+      const auto* signature =
+          GetAppropriateTiming().GetTimeSignatureSegmentAtRow(GetRow());
+      ScreenTextEntry::TextEntry(
+          SM_BackFromTimeSignatureChange, ENTER_TIME_SIGNATURE_VALUE,
+          ssprintf("%d/%d", signature->GetNum(), signature->GetDen()), 16,
+          TimeSignatureValidate);
+      break;
+    }
     case combo: {
       const ComboSegment* cs =
           GetAppropriateTiming().GetComboSegmentAtBeat(GetBeat());
@@ -7473,20 +7524,6 @@ void ScreenEdit::CheckNumberOfNotesAndUndo() {
     return;
   }
 
-  const float beat =
-      GAMESTATE->player_state_[main_player_]->position_.song_beat_;
-  const TimeSignatureSegment* cur_time =
-      GAMESTATE->cur_song_->song_timing_.GetTimeSignatureSegmentAtBeat(beat);
-  int rows_per_measure = cur_time->GetDen() * cur_time->GetNum();
-
-  for (int row = 0; row <= note_data_edit_.GetLastRow();
-       row += rows_per_measure) {
-    int num_notes_this_measure = 0;
-    FOREACH_NONEMPTY_ROW_ALL_TRACKS_RANGE(
-        note_data_edit_, r, row, row + rows_per_measure)
-    num_notes_this_measure += note_data_edit_.GetNumTapNonEmptyTracks(r);
-  }
-
   if (GAMESTATE->cur_steps_[0]->IsAnEdit()) {
     /* Check that the action didn't push notes any farther past the last
      * measure. This blocks Insert Beat from pushing past the end, but allows
@@ -7523,12 +7560,8 @@ float ScreenEdit::GetMaximumBeatForNewNote() const {
       /* Round up to the next measure end.  Some songs end on weird beats
        * mid-measure, and it's odd to have movement capped to these weird
        * beats. */
-      TimingData& timing = s.song_timing_;
-      float player_beat = GetAppropriatePosition().song_beat_;
-      int beats_per_measure =
-          timing.GetTimeSignatureSegmentAtBeat(player_beat)->GetNum();
-      end_beat += beats_per_measure;
-      end_beat = ftruncf(end_beat, (float)beats_per_measure);
+      end_beat = NoteRowToBeat(
+          GetAppropriateTiming().GetNextMeasureRow(BeatToNoteRow(end_beat)));
 
       return end_beat;
     }

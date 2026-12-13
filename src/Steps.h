@@ -205,6 +205,9 @@ class Steps {
     return Real()->notes_per_measure_;
   };
   const std::vector<int>& GetNotesPerMeasure(PlayerNumber pn) const;
+  /** Start beat of each cached musical measure, followed by the final end beat.
+   */
+  std::vector<float> GetMeasureBoundaries(PlayerNumber pn) const;
   const std::vector<StreamBreakdown>& GetAllStreamBreakdowns() const {
     return Real()->stream_breakdown_;
   }

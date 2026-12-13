@@ -694,7 +694,7 @@ class ScreenEdit : public ScreenWithMenuElements {
     bpm,
     stop,
     delay,
-    //		time_signature,
+    time_signature,
     label,
     tickcount,
     combo,

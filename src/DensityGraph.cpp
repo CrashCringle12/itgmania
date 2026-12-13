@@ -6,7 +6,6 @@
 
 #include "ActorUtil.h"
 #include "LuaBinding.h"
-#include "MeasureInfo.h"
 #include "RageUtil.h"
 #include "Song.h"
 #include "Steps.h"
@@ -90,8 +89,10 @@ void DensityGraph::BuildAllVertices() {
 
   const std::vector<float>& nps = steps_->GetNpsPerMeasure(player_);
   const float peak = steps_->GetPeakNps(player_);
+  const auto boundaries = steps_->GetMeasureBoundaries(player_);
   Song* song = steps_->song_;
-  if (nps.empty() || peak <= 0.0f || song == nullptr) {
+  if (nps.empty() || boundaries.size() != nps.size() + 1 || peak <= 0.0f ||
+      song == nullptr) {
     return;
   }
   TimingData* timing = steps_->GetTimingData();
@@ -117,8 +118,7 @@ void DensityGraph::BuildAllVertices() {
       continue;
     }
 
-    const float seconds = timing->GetElapsedTimeFromBeat(
-        static_cast<float>(i) * static_cast<float>(BEATS_PER_MEASURE));
+    const float seconds = timing->GetElapsedTimeFromBeat(boundaries[i]);
     // Keep x non-decreasing so the visible-window search can assume order.
     const float x = std::max(SCALE(seconds, first, last, 0.0f, width), prev_x);
     prev_x = x;
@@ -143,8 +143,7 @@ void DensityGraph::BuildAllVertices() {
   // Add a 0 NPS point at the end of the last measure so the final measure
   // slopes down like the others.
   if (nps.back() != 0.0f) {
-    const float end_seconds = timing->GetElapsedTimeFromBeat(
-        static_cast<float>(nps.size()) * static_cast<float>(BEATS_PER_MEASURE));
+    const float end_seconds = timing->GetElapsedTimeFromBeat(boundaries.back());
     const float end_x = std::max(
         prev_x, std::min(width, SCALE(end_seconds, first, last, 0.0f, width)));
     points_.push_back({end_x, 0.0f, bottom});

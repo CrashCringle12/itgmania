@@ -8,7 +8,9 @@ class Song;
 /**
  * @brief Binary song cache.
  *
- * The file layout is a fixed-order serialization.
+ * The file layout is a fixed-order serialization. Per-measure arrays contain
+ * musical bars; their boundaries are reconstructed from cached timing data.
+ * Changes to analysis semantics require incrementing FILE_CACHE_VERSION.
  *
  * On ReadResult::kInvalid (e.g. corrupt file), the song may be left in an
  * unspecified state, so the caller must Reset() it. On ReadResult::kNotFound,

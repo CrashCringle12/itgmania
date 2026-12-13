@@ -1,7 +1,9 @@
 #ifndef TIMING_SEGMENTS_H
 #define TIMING_SEGMENTS_H
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -471,6 +473,13 @@ struct TimeSignatureSegment : public TimingSegment {
 
   std::string ToString(int dec) const;
   std::vector<float> GetValues() const;
+
+  /** Row of a quarter-beat subdivision, relative to this signature's origin. */
+  int GetSubdivisionRow(int64_t subdivision) const {
+    return GetRow() +
+           static_cast<int>(
+               subdivision * ROWS_PER_BEAT / std::max(1, denominator_));
+  }
 
   /**
    * @brief Retrieve the number of note rows per measure within the

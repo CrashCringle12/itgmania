@@ -1110,16 +1110,25 @@ void NoteField::DrawPrimitives() {
                                 ? field_render_args_.last_row_
                                 : t_sigs[i + 1]->GetRow();
 
-      // beat bars every 16th note
-      int draw_beat_bars_every_rows =
-          BeatToNoteRow(((float)ts->GetDen()) / 4) / 4;
+      // Four subdivisions per denominator note. Compute each position from
+      // the segment origin to avoid accumulating rounding error.
 
       // In 4/4, every 16th beat bar is a measure
       int measure_bar_frequency = ts->GetNum() * 4;
       int beat_bars_drawn = 0;
 
-      for (int j = ts->GetRow(); j < segment_end_row;
-           j += draw_beat_bars_every_rows) {
+      int previous_row = -1;
+      for (int64_t subdivision = 0;; ++subdivision) {
+        const int j = ts->GetSubdivisionRow(subdivision);
+        if (j >= segment_end_row) {
+          break;
+        }
+        beat_bars_drawn = static_cast<int>(subdivision);
+        // Very small subdivisions can map to the same note row.
+        if (j == previous_row) {
+          continue;
+        }
+        previous_row = j;
         bool measure_bar = beat_bars_drawn % measure_bar_frequency == 0;
         BeatBarType type = quarter_beat;
         if (measure_bar) {
@@ -1135,7 +1144,6 @@ void NoteField::DrawPrimitives() {
           DrawBeatBar(f_beat, type, measure_index);
         }
 
-        beat_bars_drawn++;
         if (measure_bar) {
           measure_index++;
         }

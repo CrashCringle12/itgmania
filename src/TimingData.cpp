@@ -1007,6 +1007,33 @@ bool TimingData::HasScrollChanges() const {
   return (scrolls.size() > 1 || ToScroll(scrolls[0])->GetRatio() != 1);
 }
 
+int TimingData::GetNextMeasureRow(int row) const {
+  row = std::max(0, row);
+  const auto& signatures = GetTimingSegments(SEGMENT_TIME_SIG);
+  const auto* signature = GetTimeSignatureSegmentAtRow(row);
+  const int length = std::max(1, signature->GetNoteRowsPerMeasure());
+  int next =
+      signature->GetRow() + ((row - signature->GetRow()) / length + 1) * length;
+  for (const auto* segment : signatures) {
+    if (segment->GetRow() > row) {
+      next = std::min(next, segment->GetRow());
+      break;
+    }
+  }
+  return next;
+}
+
+int TimingData::GetPreviousMeasureRow(int row) const {
+  if (row <= 0) {
+    return 0;
+  }
+  // Query the preceding row so a signature boundary uses the previous meter.
+  const auto* signature = GetTimeSignatureSegmentAtRow(row - 1);
+  const int length = std::max(1, signature->GetNoteRowsPerMeasure());
+  return signature->GetRow() +
+         ((row - 1 - signature->GetRow()) / length) * length;
+}
+
 void TimingData::NoteRowToMeasureAndBeat(
     int note_row, int& measure_index_out, int& beat_index_out,
     int& rows_remainder) const {

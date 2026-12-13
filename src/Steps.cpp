@@ -464,7 +464,7 @@ void Steps::CalculateMeasureInfo(const NoteData& temp_note_data) {
     nps_per_measure_.push_back(mi.nps_per_measure_);
     peak_nps_.push_back(mi.peak_nps_);
     stream_breakdown_.push_back(
-        StreamBreakdown::Calculate(mi.notes_per_measure_));
+        StreamBreakdown::Calculate(mi.stream_density_per_measure_));
   }
 }
 
@@ -798,6 +798,22 @@ const std::vector<int>& Steps::GetNotesPerMeasure(PlayerNumber pn) const {
   }
 }
 
+std::vector<float> Steps::GetMeasureBoundaries(PlayerNumber pn) const {
+  std::vector<float> boundaries;
+  const auto count = GetNotesPerMeasure(pn).size();
+  if (count == 0) {
+    return boundaries;
+  }
+  boundaries.reserve(count + 1);
+  int row = 0;
+  boundaries.push_back(0.f);
+  for (size_t i = 0; i < count; ++i) {
+    row = GetTimingData()->GetNextMeasureRow(row);
+    boundaries.push_back(NoteRowToBeat(row));
+  }
+  return boundaries;
+}
+
 const StreamBreakdown& Steps::GetStreamBreakdown(PlayerNumber pn) const {
   // m_StreamBreakdown will only have separate sets of values per-player if
   // the steps type has different steps for each player (eg dance-couples,
@@ -922,6 +938,59 @@ class LunaSteps : public Luna<Steps> {
     std::vector<int>& ts =
         const_cast<std::vector<int>&>(p->GetNotesPerMeasure(pn));
     LuaHelpers::CreateTableFromArray(ts, L);
+    return 1;
+  }
+
+  static int GetMeasureBoundaries(T* p, lua_State* L) {
+    PlayerNumber pn = PLAYER_1;
+    if (!lua_isnoneornil(L, 1)) {
+      pn = Enum::Check<PlayerNumber>(L, 1);
+    }
+    auto boundaries = p->GetMeasureBoundaries(pn);
+    LuaHelpers::CreateTableFromArray(boundaries, L);
+    return 1;
+  }
+
+  static int GetMusicalMeasureData(T* p, lua_State* L) {
+    PlayerNumber pn = PLAYER_1;
+    if (!lua_isnoneornil(L, 1)) {
+      pn = Enum::Check<PlayerNumber>(L, 1);
+    }
+    if (p->GetNotesPerMeasure(pn).empty()) {
+      NoteData notes;
+      p->GetNoteData(notes);
+      p->CalculateMeasureInfo(notes);
+    }
+    const auto& counts = p->GetNotesPerMeasure(pn);
+    const auto boundaries = p->GetMeasureBoundaries(pn);
+    std::vector<float> starts, ends, densities;
+    for (size_t i = 0; i < counts.size(); ++i) {
+      starts.push_back(boundaries[i]);
+      ends.push_back(boundaries[i + 1]);
+      densities.push_back(
+          counts[i] * 4.f / (boundaries[i + 1] - boundaries[i]));
+    }
+    const auto& breakdown = p->GetStreamBreakdown(pn);
+    lua_createtable(L, 0, 4);
+    LuaHelpers::CreateTableFromArray(starts, L);
+    lua_setfield(L, -2, "Starts");
+    LuaHelpers::CreateTableFromArray(ends, L);
+    lua_setfield(L, -2, "Ends");
+    LuaHelpers::CreateTableFromArray(densities, L);
+    lua_setfield(L, -2, "Densities");
+    lua_createtable(L, 0, 3);
+    lua_createtable(L, 3, 0);
+    for (size_t i = 0; i < breakdown.texts_.size(); ++i) {
+      lua_pushlstring(
+          L, breakdown.texts_[i].data(), breakdown.texts_[i].size());
+      lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    lua_setfield(L, -2, "Texts");
+    lua_pushinteger(L, breakdown.total_stream_measures_);
+    lua_setfield(L, -2, "TotalStream");
+    lua_pushinteger(L, breakdown.total_break_measures_);
+    lua_setfield(L, -2, "TotalBreak");
+    lua_setfield(L, -2, "Breakdown");
     return 1;
   }
 
@@ -1144,6 +1213,8 @@ class LunaSteps : public Luna<Steps> {
     ADD_METHOD(GetColumnCues);
     ADD_METHOD(GetNpsPerMeasure);
     ADD_METHOD(GetNotesPerMeasure);
+    ADD_METHOD(GetMusicalMeasureData);
+    ADD_METHOD(GetMeasureBoundaries);
     ADD_METHOD(GetStreamBreakdown);
     ADD_METHOD(GetPeakNps);
     ADD_METHOD(GetGrooveStatsHash);

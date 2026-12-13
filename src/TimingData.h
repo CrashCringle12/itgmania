@@ -369,6 +369,11 @@ class TimingData {
       int note_row, int& measure_index_out, int& beat_index_out,
       int& rows_remainder) const;
 
+  /** Adjacent musical measure boundary; signature changes start new measures.
+   */
+  int GetNextMeasureRow(int row) const;
+  int GetPreviousMeasureRow(int row) const;
+
   void GetBeatInternal(GetBeatStarts& start, GetBeatArgs& args) const;
   float GetElapsedTimeInternal(GetBeatStarts& start, float beat) const;
   void GetBeatAndBPSFromElapsedTime(GetBeatArgs& args) const;

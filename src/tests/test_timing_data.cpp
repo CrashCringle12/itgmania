@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 
+#include "LuaManager.h"
+#include "MeasureInfo.h"
 #include "NoteTypes.h"
+#include "Steps.h"
+#include "StreamBreakdown.h"
 #include "TimingData.h"
 #include "TimingSegments.h"
 
@@ -224,4 +228,170 @@ TEST(TimingDataTest, BeatZeroOffset) {
   ExpectBeat(td, -0.5f, 0.0f);
   ExpectBeat(td, 0.0f, 1.0f);
   ExpectBeat(td, 0.5f, 2.0f);
+}
+
+TEST(TimingDataTest, MusicalMeasureNavigation) {
+  TimingData td;
+  td.AddSegment(TimeSignatureSegment(0, 4, 4));
+  // A change partway through a 4/4 measure begins a new 6/8 measure.
+  td.AddSegment(TimeSignatureSegment(BeatToNoteRow(5), 6, 8));
+  td.AddSegment(TimeSignatureSegment(BeatToNoteRow(12), 7, 8));
+  const float next[][2] = {{0, 4},    {3, 4},  {4, 5},   {5, 8},
+                           {7.5f, 8}, {8, 11}, {11, 12}, {12, 15.5f}};
+  for (const auto& c : next) {
+    EXPECT_EQ(td.GetNextMeasureRow(BeatToNoteRow(c[0])), BeatToNoteRow(c[1]));
+  }
+  const float previous[][2] = {{0, 0}, {4, 0},  {5, 4},   {5.5f, 5},
+                               {8, 5}, {11, 8}, {12, 11}, {15.5f, 12}};
+  for (const auto& c : previous) {
+    EXPECT_EQ(
+        td.GetPreviousMeasureRow(BeatToNoteRow(c[0])), BeatToNoteRow(c[1]));
+  }
+}
+
+TEST(TimingDataTest, TimeSignatureBeatBarPositions) {
+  for (int denominator : {2, 4, 8, 16, 32, 64}) {
+    TimeSignatureSegment signature(BeatToNoteRow(5), 6, denominator);
+    EXPECT_EQ(
+        signature.GetSubdivisionRow(24),
+        signature.GetRow() + signature.GetNoteRowsPerMeasure());
+    EXPECT_EQ(
+        signature.GetSubdivisionRow(4),
+        signature.GetRow() + ROWS_PER_BEAT * 4 / denominator);
+  }
+  TimeSignatureSegment six_eight(0, 6, 8);
+  EXPECT_EQ(six_eight.GetSubdivisionRow(4), BeatToNoteRow(0.5f));
+  EXPECT_EQ(six_eight.GetSubdivisionRow(24), BeatToNoteRow(3));
+}
+
+TEST(TimingDataTest, TimeSignaturesDoNotChangeNoteTimes) {
+  TimingData td;
+  td.AddSegment(BPMSegment(0, 120));
+  td.AddSegment(TimeSignatureSegment(0, 4, 4));
+  td.AddSegment(TimeSignatureSegment(BeatToNoteRow(5), 6, 8));
+  ExpectTime(td, 8, 4);
+  ExpectBeat(td, 4, 8);
+}
+
+TEST(TimingDataTest, MusicalMeasureStreamDensity) {
+  TimingData timing;
+  timing.AddSegment(BPMSegment(0, 120));
+  timing.AddSegment(TimeSignatureSegment(0, 6, 8));
+  NoteData notes;
+  notes.SetNumTracks(4);
+  // Four bars of sixteenth stream in 6/8: twelve note rows per bar.
+  for (int row = 0; row < BeatToNoteRow(12); row += ROWS_PER_BEAT / 4) {
+    notes.SetTapNote(0, row, TAP_ORIGINAL_TAP);
+    // Jumps count as one row, not two steps.
+    notes.SetTapNote(1, row, TAP_ORIGINAL_TAP);
+  }
+  const auto measures = CalculateMusicalMeasures(notes, timing);
+  ASSERT_EQ(measures.size(), 4u);
+  std::vector<int> densities;
+  for (const auto& measure : measures) {
+    EXPECT_EQ(measure.notes_, 12);
+    EXPECT_EQ(measure.end_row_ - measure.start_row_, BeatToNoteRow(3));
+    EXPECT_FLOAT_EQ(measure.GetDensity(), 16);
+    densities.push_back(static_cast<int>(measure.GetDensity()));
+  }
+  const auto breakdown = StreamBreakdown::Calculate(densities);
+  EXPECT_EQ(breakdown.total_stream_measures_, 4);
+  EXPECT_EQ(breakdown.texts_[0], "4");
+}
+
+TEST(TimingDataTest, MusicalMeasuresPartialBarsAndExcludedNotes) {
+  TimingData timing;
+  timing.AddSegment(BPMSegment(0, 120));
+  timing.AddSegment(TimeSignatureSegment(0, 4, 4));
+  timing.AddSegment(TimeSignatureSegment(BeatToNoteRow(5), 7, 8));
+  timing.AddSegment(FakeSegment(BeatToNoteRow(6), 0.5f));
+  timing.AddSegment(WarpSegment(BeatToNoteRow(7), 0.5f));
+  NoteData notes;
+  notes.SetNumTracks(4);
+  for (float beat : {0.f, 4.f, 5.f, 6.f, 7.f, 8.5f}) {
+    notes.SetTapNote(0, BeatToNoteRow(beat), TAP_ORIGINAL_TAP);
+  }
+  const auto measures = CalculateMusicalMeasures(notes, timing);
+  ASSERT_EQ(measures.size(), 4u);
+  EXPECT_EQ(measures[1].start_row_, BeatToNoteRow(4));
+  EXPECT_EQ(measures[1].end_row_, BeatToNoteRow(5));
+  EXPECT_EQ(measures[2].end_row_, BeatToNoteRow(8.5f));
+  EXPECT_EQ(measures[2].notes_, 1);
+  EXPECT_EQ(measures[3].notes_, 1);
+}
+
+TEST(TimingDataTest, MusicalMeasuresRetainFourFourBuckets) {
+  TimingData timing;
+  timing.AddSegment(BPMSegment(0, 120));
+  timing.AddSegment(TimeSignatureSegment(0, 4, 4));
+  NoteData notes;
+  notes.SetNumTracks(4);
+  for (int row = 0; row < BeatToNoteRow(16); row += ROWS_PER_BEAT / 4) {
+    if (row >= BeatToNoteRow(8) && row < BeatToNoteRow(12)) {
+      continue;
+    }
+    if (row >= BeatToNoteRow(4) && row < BeatToNoteRow(8) &&
+        row % (ROWS_PER_BEAT / 2) != 0) {
+      continue;
+    }
+    notes.SetTapNote(0, row, TAP_ORIGINAL_TAP);
+  }
+  const auto musical = CalculateMusicalMeasures(notes, timing);
+  ASSERT_EQ(musical.size(), 4u);
+  const int expected[] = {16, 8, 0, 16};
+  MeasureInfo canonical;
+  MeasureInfo::CalculateMeasureInfo(notes, &timing, canonical);
+  EXPECT_EQ(canonical.notes_per_measure_, (std::vector<int>{16, 8, 0, 16}));
+  EXPECT_EQ(canonical.nps_per_measure_, (std::vector<float>{8, 4, 0, 8}));
+  for (size_t i = 0; i < musical.size(); ++i) {
+    EXPECT_EQ(musical[i].start_row_, BeatToNoteRow(i * 4));
+    EXPECT_FLOAT_EQ(musical[i].GetDensity(), expected[i]);
+  }
+}
+
+TEST(TimingDataTest, MusicalMeasureLuaApi) {
+  Steps steps(nullptr);
+  steps.steps_type_ = StepsType_dance_single;
+  steps.timing_.AddSegment(BPMSegment(0, 120));
+  steps.timing_.AddSegment(TimeSignatureSegment(0, 6, 8));
+  NoteData notes;
+  notes.SetNumTracks(4);
+  for (int row = 0; row < BeatToNoteRow(12); row += ROWS_PER_BEAT / 4) {
+    notes.SetTapNote(0, row, TAP_ORIGINAL_TAP);
+  }
+  steps.SetNoteData(notes);
+  Lua* L = LUA->Get();
+  const int top = lua_gettop(L);
+  steps.PushSelf(L);
+  lua_setglobal(L, "musical_test_steps");
+  const int result = luaL_dostring(
+      L,
+      "local d = musical_test_steps:GetMusicalMeasureData(); "
+      "assert(#d.Starts == 4 and d.Starts[2] == 3 and d.Ends[4] == 12); "
+      "assert(d.Densities[1] == 16 and d.Breakdown.TotalStream == 4); "
+      "assert(d.Breakdown.Texts[1] == '4')");
+  EXPECT_EQ(result, 0) << (result ? lua_tostring(L, -1) : "");
+  lua_pushnil(L);
+  lua_setglobal(L, "musical_test_steps");
+  lua_settop(L, top);
+  LUA->Release(L);
+}
+
+TEST(TimingDataTest, CanonicalMeasureAnalysisUsesTimeSignatures) {
+  TimingData timing;
+  timing.AddSegment(BPMSegment(0, 120));
+  timing.AddSegment(TimeSignatureSegment(0, 6, 8));
+  NoteData notes;
+  notes.SetNumTracks(4);
+  for (int row = 0; row < BeatToNoteRow(12); row += ROWS_PER_BEAT / 4) {
+    notes.SetTapNote(0, row, TAP_ORIGINAL_TAP);
+  }
+  MeasureInfo info;
+  MeasureInfo::CalculateMeasureInfo(notes, &timing, info);
+  EXPECT_EQ(info.measure_count_, 4);
+  EXPECT_EQ(info.notes_per_measure_, (std::vector<int>{12, 12, 12, 12}));
+  EXPECT_EQ(
+      info.stream_density_per_measure_, (std::vector<int>{16, 16, 16, 16}));
+  EXPECT_EQ(info.nps_per_measure_, (std::vector<float>{8, 8, 8, 8}));
+  EXPECT_FLOAT_EQ(info.peak_nps_, 8);
 }

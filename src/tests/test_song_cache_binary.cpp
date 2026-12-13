@@ -442,6 +442,41 @@ TEST_F(SongCacheBinaryTest, SkipsAutogenAndProfileSteps) {
   EXPECT_EQ(actual.GetAllSteps()[0]->GetDifficulty(), Difficulty_Easy);
 }
 
+TEST_F(SongCacheBinaryTest, MusicalAnalysisSurvivesCacheRoundTrip) {
+  Song expected;
+  expected.song_timing_.AddSegment(BPMSegment(0, 120));
+  expected.song_timing_.AddSegment(TimeSignatureSegment(0, 4, 4));
+  Steps* steps = MakeBasicSteps(
+      expected, StepsType_dance_single, Difficulty_Hard, "SixEight");
+  steps->timing_.AddSegment(BPMSegment(0, 120));
+  steps->timing_.AddSegment(TimeSignatureSegment(0, 6, 8));
+  steps->timing_.AddSegment(TimeSignatureSegment(BeatToNoteRow(9), 7, 8));
+  NoteData notes;
+  notes.SetNumTracks(4);
+  for (int row = 0; row < BeatToNoteRow(12.5f); row += ROWS_PER_BEAT / 4) {
+    notes.SetTapNote(0, row, TAP_ORIGINAL_TAP);
+  }
+  steps->CalculateMeasureInfo(notes);
+  expected.AddSteps(steps);
+  const std::string path = CachePath("musical.bin");
+  ASSERT_TRUE(SongCacheBinary::Write(expected, path));
+  Song actual;
+  ASSERT_EQ(
+      SongCacheBinary::Read(actual, path, false),
+      SongCacheBinary::ReadResult::kLoaded);
+  ASSERT_EQ(actual.GetAllSteps().size(), 1u);
+  const Steps* cached = actual.GetAllSteps()[0];
+  EXPECT_EQ(
+      cached->GetNotesPerMeasure(PLAYER_1), (std::vector<int>{12, 12, 12, 14}));
+  EXPECT_EQ(
+      cached->GetNpsPerMeasure(PLAYER_1), (std::vector<float>{8, 8, 8, 8}));
+  EXPECT_EQ(
+      cached->GetMeasureBoundaries(PLAYER_1),
+      (std::vector<float>{0, 3, 6, 9, 12.5f}));
+  EXPECT_EQ(cached->GetStreamBreakdown(PLAYER_1).total_stream_measures_, 4);
+  EXPECT_EQ(cached->GetStreamBreakdown(PLAYER_1).texts_[0], "4");
+}
+
 TEST_F(SongCacheBinaryTest, MissingFileFails) {
   Song song;
   EXPECT_EQ(
@@ -473,7 +508,7 @@ TEST_F(SongCacheBinaryTest, WrongVersionFails) {
   std::string data;
   AppendU32(data, 4);
   data += "ITGC";
-  AppendU32(data, static_cast<uint32_t>(FILE_CACHE_VERSION + 1));
+  AppendU32(data, static_cast<uint32_t>(FILE_CACHE_VERSION - 1));
 
   const std::string path = CachePath("wrong_version.bin");
   ASSERT_TRUE(WriteBytes(path, data));
