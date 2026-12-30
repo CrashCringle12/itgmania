@@ -1346,6 +1346,7 @@
 			<Function name='MoveYn'/>
 			<Function name='MoveZn'/>
 			<Function name='MuteOnError'/>
+			<Function name='TimeSignatureNoteColoring'/>
 			<Function name='NoAttack'/>
 			<Function name='NoFakes'/>
 			<Function name='NoHands'/>

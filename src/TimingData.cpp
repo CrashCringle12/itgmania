@@ -418,6 +418,10 @@ void TimingData::AddSegment(const TimingSegment* seg) {
       break;
     }
     case SegmentEffectType_Indefinite: {
+      // A repeated signature still starts a new measure.
+      if (tst == SEGMENT_TIME_SIG) {
+        break;
+      }
       TimingSegment* prev = cur;
 
       // get the segment before last; if we're on the same
@@ -1005,6 +1009,18 @@ bool TimingData::HasScrollChanges() const {
   const std::vector<TimingSegment*>& scrolls =
       GetTimingSegments(SEGMENT_SCROLL);
   return (scrolls.size() > 1 || ToScroll(scrolls[0])->GetRatio() != 1);
+}
+
+NoteType TimingData::GetNoteTypeAtRow(int row) const {
+  const TimeSignatureSegment* signature = GetTimeSignatureSegmentAtRow(row);
+  const int64_t relative_row =
+      static_cast<int64_t>(row - signature->GetRow()) * signature->GetDen();
+  // Scaling to a meter beat can land between note rows.
+  if (relative_row % 4 != 0) {
+    return NOTE_TYPE_192ND;
+  }
+  return GetNoteType(
+      static_cast<int>((relative_row / 4) % (ROWS_PER_BEAT * 4)));
 }
 
 int TimingData::GetNextMeasureRow(int row) const {

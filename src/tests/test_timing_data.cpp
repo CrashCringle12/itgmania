@@ -3,6 +3,8 @@
 #include "LuaManager.h"
 #include "MeasureInfo.h"
 #include "NoteTypes.h"
+#include "NotesLoaderSM.h"
+#include "PlayerOptions.h"
 #include "Steps.h"
 #include "StreamBreakdown.h"
 #include "TimingData.h"
@@ -394,4 +396,85 @@ TEST(TimingDataTest, CanonicalMeasureAnalysisUsesTimeSignatures) {
       info.stream_density_per_measure_, (std::vector<int>{16, 16, 16, 16}));
   EXPECT_EQ(info.nps_per_measure_, (std::vector<float>{8, 8, 8, 8}));
   EXPECT_FLOAT_EQ(info.peak_nps_, 8);
+}
+
+TEST(TimingDataTest, RepeatedSignaturesResetDownbeats) {
+  TimingData timing;
+  timing.AddSegment(TimeSignatureSegment(0, 4, 4));
+  timing.AddSegment(TimeSignatureSegment(160, 4, 4));
+  timing.AddSegment(TimeSignatureSegment(16, 4, 4));
+  timing.AddSegment(TimeSignatureSegment(16, 4, 4));
+  ASSERT_EQ(timing.GetTimingSegments(SEGMENT_TIME_SIG).size(), 3u);
+  EXPECT_EQ(timing.GetNextMeasureRow(0), 16);
+  EXPECT_EQ(timing.GetNextMeasureRow(16), 160);
+  EXPECT_EQ(timing.GetNextMeasureRow(160), 352);
+  EXPECT_EQ(timing.GetPreviousMeasureRow(160), 16);
+  int measure, beat, remainder;
+  timing.NoteRowToMeasureAndBeat(160, measure, beat, remainder);
+  EXPECT_EQ(measure, 2);
+  EXPECT_EQ(beat, 0);
+  EXPECT_EQ(remainder, 0);
+
+  SMLoader loader;
+  TimingData loaded;
+  loader.ProcessTimeSignatures(
+      loaded, join(",", timing.ToVectorString(SEGMENT_TIME_SIG, 6)));
+  ASSERT_EQ(loaded.GetTimingSegments(SEGMENT_TIME_SIG).size(), 3u);
+  EXPECT_EQ(loaded.GetNextMeasureRow(16), 160);
+  TimingData copied;
+  timing.CopyRange(0, 200, SEGMENT_TIME_SIG, 0, copied);
+  EXPECT_EQ(copied.GetTimingSegments(SEGMENT_TIME_SIG).size(), 3u);
+  loaded.ClearRange(160, 160, SEGMENT_TIME_SIG);
+  EXPECT_EQ(loaded.GetNextMeasureRow(16), 208);
+  loaded.ClearRange(0, 0, SEGMENT_TIME_SIG);
+  EXPECT_EQ(loaded.GetTimeSignatureSegmentAtRow(0)->GetRow(), 0);
+}
+
+TEST(TimingDataTest, MeterRelativeNoteColors) {
+  TimingData timing;
+  timing.AddSegment(TimeSignatureSegment(0, 4, 4));
+  timing.AddSegment(TimeSignatureSegment(16, 4, 4));
+  EXPECT_EQ(GetNoteType(16), NOTE_TYPE_12TH);
+  EXPECT_EQ(timing.GetNoteTypeAtRow(16), NOTE_TYPE_4TH);
+  EXPECT_EQ(timing.GetNoteTypeAtRow(40), NOTE_TYPE_8TH);
+  EXPECT_EQ(timing.GetNoteTypeAtRow(28), NOTE_TYPE_16TH);
+  timing.AddSegment(TimeSignatureSegment(160, 6, 8));
+  EXPECT_EQ(timing.GetNoteTypeAtRow(160), NOTE_TYPE_4TH);
+  EXPECT_EQ(timing.GetNoteTypeAtRow(184), NOTE_TYPE_4TH);
+  EXPECT_EQ(timing.GetNoteTypeAtRow(172), NOTE_TYPE_8TH);
+  timing.AddSegment(TimeSignatureSegment(304, 7, 8));
+  EXPECT_EQ(timing.GetNoteTypeAtRow(304), NOTE_TYPE_4TH);
+  timing.AddSegment(TimeSignatureSegment(400, 2, 2));
+  EXPECT_EQ(timing.GetNoteTypeAtRow(401), NOTE_TYPE_192ND);
+  EXPECT_EQ(timing.GetNoteTypeAtRow(448), NOTE_TYPE_8TH);
+}
+
+TEST(TimingDataTest, MeterColorOptionExportsAndCopies) {
+  PlayerOptions original;
+  EXPECT_FALSE(original.time_signature_note_coloring_);
+  original.time_signature_note_coloring_ = true;
+  PlayerOptions copied(original);
+  EXPECT_TRUE(copied.time_signature_note_coloring_);
+  EXPECT_NE(
+      original.GetSavedPrefsString().find("TimeSignatureNoteColoring"),
+      std::string::npos);
+  Lua* L = LUA->Get();
+  const int top = lua_gettop(L);
+  original.PushSelf(L);
+  lua_setglobal(L, "meter_color_options");
+  const int result = luaL_dostring(
+      L,
+      "assert(meter_color_options:TimeSignatureNoteColoring()); "
+      "meter_color_options:TimeSignatureNoteColoring(false); "
+      "assert(not meter_color_options:TimeSignatureNoteColoring())");
+  EXPECT_EQ(result, 0) << (result ? lua_tostring(L, -1) : "");
+  lua_pushnil(L);
+  lua_setglobal(L, "meter_color_options");
+  lua_settop(L, top);
+  LUA->Release(L);
+  EXPECT_FALSE(original.time_signature_note_coloring_);
+  EXPECT_NE(copied, original);
+  EXPECT_EQ(
+      original.GetSavedPrefsString().find("TimeSignatureNoteColoring"),
+      std::string::npos);
 }

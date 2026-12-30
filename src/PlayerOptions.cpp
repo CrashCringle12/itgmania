@@ -142,6 +142,7 @@ void PlayerOptions::Init() {
   ZERO(turns_);
   ZERO(transforms_);
   mute_on_error_ = false;
+  time_signature_note_coloring_ = false;
   stealth_type_ = false;
   stealth_past_receptors_ = false;
   dizzy_holds_ = false;
@@ -263,6 +264,7 @@ void PlayerOptions::Approach(const PlayerOptions& other, float fDeltaSeconds) {
     DO_COPY(transforms_[i]);
   }
   DO_COPY(mute_on_error_);
+  DO_COPY(time_signature_note_coloring_);
   DO_COPY(stealth_type_);
   DO_COPY(stealth_past_receptors_);
   DO_COPY(dizzy_holds_);
@@ -674,6 +676,9 @@ void PlayerOptions::GetMods(
   }
   if (transforms_[TRANSFORM_NOSTRETCH]) {
     add_to.push_back("NoStretch");
+  }
+  if (time_signature_note_coloring_) {
+    add_to.push_back("TimeSignatureNoteColoring");
   }
   if (mute_on_error_) {
     add_to.push_back("MuteOnError");
@@ -1442,6 +1447,8 @@ bool PlayerOptions::FromOneModString(
     PlayerOptions po;
     GAMESTATE->GetDefaultPlayerOptions(po);
     fail_type_ = po.fail_type_;
+  } else if (bit == "timesignaturenotecoloring") {
+    time_signature_note_coloring_ = on;
   } else if (bit == "muteonerror") {
     mute_on_error_ = on;
   } else if (bit == "random") {
@@ -1659,6 +1666,7 @@ bool PlayerOptions::operator==(const PlayerOptions& other) const {
   COMPARE(fail_type_);
   COMPARE(min_tns_to_hide_notes_);
   COMPARE(mute_on_error_);
+  COMPARE(time_signature_note_coloring_);
   COMPARE(stealth_type_);
   COMPARE(stealth_past_receptors_);
   COMPARE(dizzy_holds_);
@@ -1760,6 +1768,7 @@ PlayerOptions& PlayerOptions::operator=(const PlayerOptions& other) {
   CPY(fail_type_);
   CPY(min_tns_to_hide_notes_);
   CPY(mute_on_error_);
+  CPY(time_signature_note_coloring_);
   CPY(stealth_type_);
   CPY(stealth_past_receptors_);
   CPY(dizzy_holds_);
@@ -2001,6 +2010,7 @@ std::string PlayerOptions::GetSavedPrefsString() const {
   SAVE(transforms_[TRANSFORM_NOLIFTS]);
   SAVE(transforms_[TRANSFORM_NOFAKES]);
   SAVE(mute_on_error_);
+  SAVE(time_signature_note_coloring_);
   SAVE(note_skin_);
   SAVE(visual_delay_);
   SAVE(disabled_windows_);
@@ -2051,6 +2061,7 @@ void PlayerOptions::ResetPrefs(ResetPrefsType type) {
   // Don't clear this.
   // CPY( m_sNoteSkin );
   CPY(visual_delay_);
+  CPY(time_signature_note_coloring_);
   CPY(disabled_windows_);
 #undef CPY
 }
@@ -2409,6 +2420,7 @@ class LunaPlayerOptions : public Luna<PlayerOptions> {
   BOOL_INTERFACE(NoQuads, transforms_[PlayerOptions::TRANSFORM_NOQUADS]);
   BOOL_INTERFACE(NoStretch, transforms_[PlayerOptions::TRANSFORM_NOSTRETCH]);
   BOOL_INTERFACE(MuteOnError, mute_on_error_);
+  BOOL_INTERFACE(TimeSignatureNoteColoring, time_signature_note_coloring_);
   ENUM_INTERFACE(FailSetting, fail_type_, FailType);
   ENUM_INTERFACE(MinTNSToHideNotes, min_tns_to_hide_notes_, TapNoteScore);
 
@@ -2894,6 +2906,7 @@ class LunaPlayerOptions : public Luna<PlayerOptions> {
     ADD_METHOD(NoQuads);
     ADD_METHOD(NoStretch);
     ADD_METHOD(MuteOnError);
+    ADD_METHOD(TimeSignatureNoteColoring);
 
     ADD_MULTICOL_METHOD(MoveX);
     ADD_MULTICOL_METHOD(MoveY);

@@ -676,6 +676,26 @@ void NoteDisplay::Update(float delta_time) {
   }
 }
 
+float NoteDisplay::GetNoteColorBeat(float note_beat) const {
+  if (!player_state_->player_options_.GetCurrent()
+           .time_signature_note_coloring_) {
+    return note_beat;
+  }
+  const TimeSignatureSegment* signature =
+      player_state_->GetDisplayedTiming().GetTimeSignatureSegmentAtBeat(
+          note_beat);
+  return (note_beat - signature->GetBeat()) * signature->GetDen() / 4.f;
+}
+
+NoteType NoteDisplay::GetNoteColorType(float note_beat) const {
+  if (!player_state_->player_options_.GetCurrent()
+           .time_signature_note_coloring_) {
+    return BeatToNoteType(note_beat);
+  }
+  return player_state_->GetDisplayedTiming().GetNoteTypeAtRow(
+      BeatToNoteRow(note_beat));
+}
+
 void NoteDisplay::SetActiveFrame(
     float note_beat, Actor& actor_to_set, float animation_length, bool vivid) {
   /* -inf ... inf */
@@ -688,7 +708,7 @@ void NoteDisplay::SetActiveFrame(
   percent_into_animation /= animation_length;
 
   if (vivid) {
-    float note_beat_fraction = std::fmod(note_beat, 1.0f);
+    float note_beat_fraction = std::fmod(GetNoteColorBeat(note_beat), 1.0f);
 
     const float interval = 1.f / animation_length;
     percent_into_animation += QuantizeDown(note_beat_fraction, interval);
@@ -708,7 +728,7 @@ void NoteDisplay::SetActiveFrame(
 
 Actor* NoteDisplay::GetTapActor(
     NoteColorActor& nca, NotePart part, float note_beat) {
-  const std::string& color = NoteTypeToString(BeatToNoteType(note_beat));
+  const std::string& color = NoteTypeToString(GetNoteColorType(note_beat));
   Actor* actor_out = nca.Get(color);
 
   SetActiveFrame(
@@ -728,7 +748,7 @@ Actor* NoteDisplay::GetHoldActor(
 Sprite* NoteDisplay::GetHoldSprite(
     NoteColorSprite ncs[NUM_HoldType][NUM_ActiveType], NotePart part,
     float note_beat, bool is_roll, bool is_being_held) {
-  const std::string& color = NoteTypeToString(BeatToNoteType(note_beat));
+  const std::string& color = NoteTypeToString(GetNoteColorType(note_beat));
   Sprite* sprite_out =
       ncs[is_roll ? roll : hold][is_being_held ? active : inactive].Get(color);
 
@@ -1474,17 +1494,17 @@ void NoteDisplay::DrawActor(
     float scaled_beat = 0.0f;
     switch (cache_->note_color_type_[part]) {
       case NoteColorType_Denominator:
-        color = float(BeatToNoteType(beat));
+        color = float(GetNoteColorType(beat));
         color = std::clamp(
             color, 0.0f, (float)(cache_->note_color_count_[part] - 1));
         break;
       case NoteColorType_Progress:
         color = std::fmod(
-            std::ceil(beat * cache_->note_color_count_[part]),
+            std::ceil(GetNoteColorBeat(beat) * cache_->note_color_count_[part]),
             (float)cache_->note_color_count_[part]);
         break;
       case NoteColorType_ProgressAlternate:
-        scaled_beat = beat * cache_->note_color_count_[part];
+        scaled_beat = GetNoteColorBeat(beat) * cache_->note_color_count_[part];
         if (scaled_beat - int64_t(scaled_beat) == 0.0f) {
           // we're on a boundary, so move to the previous frame.
           // doing it this way ensures that fScaledBeat is never negative so

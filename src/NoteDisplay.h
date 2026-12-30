@@ -226,6 +226,8 @@ class NoteDisplay {
  private:
   void SetActiveFrame(
       float note_beat, Actor& actor_to_set, float animation_length, bool vivid);
+  float GetNoteColorBeat(float note_beat) const;
+  NoteType GetNoteColorType(float note_beat) const;
   Actor* GetTapActor(NoteColorActor& nca, NotePart part, float note_beat);
   Actor* GetHoldActor(
       NoteColorActor nca[NUM_HoldType][NUM_ActiveType], NotePart part,

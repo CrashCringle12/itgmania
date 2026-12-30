@@ -65,7 +65,7 @@
  *
  * Increment this value to invalidate the current cache. */
 // Rebuild measure analysis using the chart time signatures.
-const int FILE_CACHE_VERSION = 236;
+const int FILE_CACHE_VERSION = 237;
 
 /** @brief How long does a song sample last by default? */
 const float DEFAULT_MUSIC_SAMPLE_LENGTH = 12.f;

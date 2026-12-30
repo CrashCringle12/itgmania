@@ -450,6 +450,7 @@ TEST_F(SongCacheBinaryTest, MusicalAnalysisSurvivesCacheRoundTrip) {
       expected, StepsType_dance_single, Difficulty_Hard, "SixEight");
   steps->timing_.AddSegment(BPMSegment(0, 120));
   steps->timing_.AddSegment(TimeSignatureSegment(0, 6, 8));
+  steps->timing_.AddSegment(TimeSignatureSegment(BeatToNoteRow(4), 6, 8));
   steps->timing_.AddSegment(TimeSignatureSegment(BeatToNoteRow(9), 7, 8));
   NoteData notes;
   notes.SetNumTracks(4);
@@ -467,14 +468,15 @@ TEST_F(SongCacheBinaryTest, MusicalAnalysisSurvivesCacheRoundTrip) {
   ASSERT_EQ(actual.GetAllSteps().size(), 1u);
   const Steps* cached = actual.GetAllSteps()[0];
   EXPECT_EQ(
-      cached->GetNotesPerMeasure(PLAYER_1), (std::vector<int>{12, 12, 12, 14}));
+      cached->GetNotesPerMeasure(PLAYER_1),
+      (std::vector<int>{12, 4, 12, 8, 14}));
   EXPECT_EQ(
-      cached->GetNpsPerMeasure(PLAYER_1), (std::vector<float>{8, 8, 8, 8}));
+      cached->GetNpsPerMeasure(PLAYER_1), (std::vector<float>{8, 8, 8, 8, 8}));
   EXPECT_EQ(
       cached->GetMeasureBoundaries(PLAYER_1),
-      (std::vector<float>{0, 3, 6, 9, 12.5f}));
-  EXPECT_EQ(cached->GetStreamBreakdown(PLAYER_1).total_stream_measures_, 4);
-  EXPECT_EQ(cached->GetStreamBreakdown(PLAYER_1).texts_[0], "4");
+      (std::vector<float>{0, 3, 4, 7, 9, 12.5f}));
+  EXPECT_EQ(cached->GetStreamBreakdown(PLAYER_1).total_stream_measures_, 5);
+  EXPECT_EQ(cached->GetStreamBreakdown(PLAYER_1).texts_[0], "5");
 }
 
 TEST_F(SongCacheBinaryTest, MissingFileFails) {

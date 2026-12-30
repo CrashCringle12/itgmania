@@ -369,6 +369,9 @@ class TimingData {
       int note_row, int& measure_index_out, int& beat_index_out,
       int& rows_remainder) const;
 
+  /** Note color quantization relative to the active signature's beat. */
+  NoteType GetNoteTypeAtRow(int row) const;
+
   /** Adjacent musical measure boundary; signature changes start new measures.
    */
   int GetNextMeasureRow(int row) const;

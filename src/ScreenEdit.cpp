@@ -2060,6 +2060,12 @@ void ScreenEdit::Init() {
       ModsLevel_Stage, EDIT_MODIFIERS);
 
   this->original_player_options_.FromString(ModsLevel_Stage, EDIT_MODIFIERS);
+  PO_GROUP_ASSIGN(
+      player_state_edit_.player_options_, ModsLevel_Stage,
+      time_signature_note_coloring_,
+      GAMESTATE->player_state_[main_player_]
+          ->player_options_.GetStage()
+          .time_signature_note_coloring_);
 
   // Make CTRL+Up/Down and CTRL+wheel scroll-speed changes catch up configurable
   // instead of using gameplay's slow multi-second approach.
@@ -4773,7 +4779,14 @@ void ScreenEdit::HandleScreenMessage(const ScreenMessage sm) {
       sm == SM_BackFromTimeSignatureChange &&
       !ScreenTextEntry::cancelled_last_) {
     int numerator, denominator;
-    if (sscanf(
+    if (ScreenTextEntry::last_answer_ == "0") {
+      if (GetRow() > 0) {
+        GetAppropriateTimingForUpdate().ClearRange(
+            GetRow(), GetRow(), SEGMENT_TIME_SIG);
+        SetDirty(true);
+      }
+    } else if (
+        sscanf(
             ScreenTextEntry::last_answer_.c_str(), " %d / %d", &numerator,
             &denominator) == 2) {
       GetAppropriateTimingForUpdate().AddSegment(
@@ -4969,6 +4982,12 @@ void ScreenEdit::HandleScreenMessage(const ScreenMessage sm) {
     note_data_edit_.SetTapNote(track, row, new_note);
     SetDirty(true);
   } else if (sm == SM_BackFromOptions) {
+    PO_GROUP_ASSIGN(
+        player_state_edit_.player_options_, ModsLevel_Stage,
+        time_signature_note_coloring_,
+        GAMESTATE->player_state_[main_player_]
+            ->player_options_.GetStage()
+            .time_signature_note_coloring_);
     // The options may have changed the note skin.
     note_field_record_.CacheAllUsedNoteSkins();
     player_manager_.CacheAllUsedNoteSkins();
@@ -6895,9 +6914,12 @@ static LocalizedString ENTER_DELAY_VALUE(
 static LocalizedString ENTER_TICKCOUNT_VALUE(
     "ScreenEdit", "Enter a new Tickcount value.");
 static LocalizedString ENTER_TIME_SIGNATURE_VALUE(
-    "ScreenEdit", "Enter a new Time Signature.");
+    "ScreenEdit", "Enter a new Time Signature or 0 to remove.");
 static bool TimeSignatureValidate(
     const std::string& answer, std::string& error_out) {
+  if (answer == "0") {
+    return true;
+  }
   int numerator, denominator;
   char trailing;
   if (sscanf(
@@ -6907,9 +6929,7 @@ static bool TimeSignatureValidate(
       denominator <= 64 && (denominator & (denominator - 1)) == 0) {
     return true;
   }
-  error_out =
-      "Use numerator/denominator, with a numerator from 1 to 999 "
-      "and a denominator of 1, 2, 4, 8, 16, 32, or 64.";
+  error_out = THEME->GetString("ScreenEdit", "Invalid time signature.");
   return false;
 }
 static LocalizedString ENTER_COMBO_VALUE(
