@@ -119,7 +119,7 @@ class PlayerOptions {
         draw_size_back_(0),
         speed_draw_size_back_(1.0f),
         mute_on_error_(false),
-        time_signature_note_coloring_(false),
+        time_signature_note_coloring_(true),
         stealth_type_(false),
         stealth_past_receptors_(false),
         dizzy_holds_(false),

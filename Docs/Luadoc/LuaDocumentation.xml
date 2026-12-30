@@ -4373,7 +4373,7 @@ a,b = options:Boost(5)
 	</Function>
 	<Function name='MuteOnError' return='bool' arguments='bool value'> </Function>
 	<Function name='TimeSignatureNoteColoring' return='bool' arguments='bool value'>
-		Color notes relative to the active time signature's start and denominator. Off by default.
+		Color notes relative to the active time signature's start and denominator. On by default.
 	</Function>
 	<Function name='NoAttack' return='float, float' arguments='float value, float approach_speed'> </Function>
 	<Function name='NoFakes' return='bool' arguments='bool value'> </Function>

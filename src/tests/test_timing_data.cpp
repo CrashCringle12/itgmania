@@ -451,11 +451,10 @@ TEST(TimingDataTest, MeterRelativeNoteColors) {
 
 TEST(TimingDataTest, MeterColorOptionExportsAndCopies) {
   PlayerOptions original;
-  EXPECT_FALSE(original.time_signature_note_coloring_);
-  original.time_signature_note_coloring_ = true;
+  EXPECT_TRUE(original.time_signature_note_coloring_);
   PlayerOptions copied(original);
   EXPECT_TRUE(copied.time_signature_note_coloring_);
-  EXPECT_NE(
+  EXPECT_EQ(
       original.GetSavedPrefsString().find("TimeSignatureNoteColoring"),
       std::string::npos);
   Lua* L = LUA->Get();
@@ -474,7 +473,7 @@ TEST(TimingDataTest, MeterColorOptionExportsAndCopies) {
   LUA->Release(L);
   EXPECT_FALSE(original.time_signature_note_coloring_);
   EXPECT_NE(copied, original);
-  EXPECT_EQ(
-      original.GetSavedPrefsString().find("TimeSignatureNoteColoring"),
+  EXPECT_NE(
+      original.GetSavedPrefsString().find("No TimeSignatureNoteColoring"),
       std::string::npos);
 }

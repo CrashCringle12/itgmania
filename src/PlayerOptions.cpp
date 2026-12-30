@@ -142,7 +142,7 @@ void PlayerOptions::Init() {
   ZERO(turns_);
   ZERO(transforms_);
   mute_on_error_ = false;
-  time_signature_note_coloring_ = false;
+  time_signature_note_coloring_ = true;
   stealth_type_ = false;
   stealth_past_receptors_ = false;
   dizzy_holds_ = false;
@@ -677,8 +677,8 @@ void PlayerOptions::GetMods(
   if (transforms_[TRANSFORM_NOSTRETCH]) {
     add_to.push_back("NoStretch");
   }
-  if (time_signature_note_coloring_) {
-    add_to.push_back("TimeSignatureNoteColoring");
+  if (!time_signature_note_coloring_) {
+    add_to.push_back("No TimeSignatureNoteColoring");
   }
   if (mute_on_error_) {
     add_to.push_back("MuteOnError");
